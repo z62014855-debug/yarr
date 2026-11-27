@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>도플러 효과 실험실</title>
+<style>
+:root{--ink:#17233b;--muted:#66738d;--blue:#4778f5;--purple:#8765e8;--bg:#f3f6fc}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(135deg,#edf3ff,#f8f5ff);font-family:Arial,"Noto Sans KR",sans-serif;color:var(--ink)}
+.wrap{max-width:1050px;margin:0 auto;padding:22px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
+h1{font-size:clamp(23px,4vw,34px);margin:0;letter-spacing:-1px}.sub{color:var(--muted);margin:7px 0 0;font-size:14px}
+.pill{background:#e4ebff;color:#315ac2;border-radius:30px;padding:8px 12px;font-size:12px;font-weight:bold;white-space:nowrap}
+.panel{background:white;border:1px solid #e4e9f4;border-radius:20px;box-shadow:0 10px 30px #304b7a12}
+.scene{padding:14px;overflow:hidden}
+canvas{display:block;width:100%;height:auto;aspect-ratio:900/360;border-radius:14px;background:#f7f9ff}
+.legend{display:flex;justify-content:center;gap:18px;flex-wrap:wrap;color:var(--muted);font-size:12px;padding:12px 0 2px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+.grid{display:grid;grid-template-columns:1.1fr .9fr;gap:14px;margin-top:14px}
+.controls,.readout{padding:18px}
+h2{font-size:17px;margin:0 0 14px}
+.modes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+button{border:0;border-radius:12px;padding:12px 8px;font-weight:bold;font-size:14px;cursor:pointer;background:#eef2fb;color:#43516d}
+button.active{background:#e4ebff;color:#315ac2;outline:2px solid #a9beff}
+.actions{display:flex;gap:8px;margin-top:12px}.actions button{flex:1}
+button.primary{background:var(--blue);color:white}button.secondary{background:#f0edff;color:#6a4bc4}
+.control{margin-top:17px}.control-head{display:flex;justify-content:space-between;gap:10px;font-size:14px;font-weight:bold}
+.value{color:#315ac2;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;margin:12px 0 2px;accent-color:var(--blue)}
+.hint{font-size:12px;color:var(--muted);line-height:1.5;margin-top:5px}
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.metric{background:#f6f8fe;border-radius:14px;padding:13px}
+.metric small{display:block;color:var(--muted);font-size:12px;margin-bottom:7px}
+.metric strong{font-size:25px;letter-spacing:-.6px;font-variant-numeric:tabular-nums}
+.metric em{font-style:normal;font-size:12px;color:var(--muted);margin-left:3px}
+.status{margin-top:12px;padding:12px;border-radius:12px;background:#f0f5ff;color:#315ac2;font-size:13px;line-height:1.55}
+.explain{margin-top:14px;padding:16px 18px;line-height:1.65;font-size:13px;color:#56627b}
+.explain b{color:var(--ink)}
+@media(max-width:720px){.wrap{padding:13px}.grid{grid-template-columns:1fr}.controls,.readout{padding:15px}.metric strong{font-size:22px}header{align-items:flex-start}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+ <div><h1>🔊 도플러 효과 실험실</h1><p class="sub">스피커와 캐릭터를 움직이며 관찰 진동수의 변화를 확인해 봐!</p></div>
+ <div class="pill">2D 인터랙티브 실험</div>
+</header>
+<section class="panel scene">
+ <canvas id="scene" width="900" height="360" aria-label="스피커와 관찰자 캐릭터가 움직이는 도플러 효과 장면"></canvas>
+ <div class="legend">
+  <span><i class="dot" style="background:#4778f5"></i>스피커(음원)</span>
+  <span><i class="dot" style="background:#f29a4a"></i>관찰자</span>
+  <span><i class="dot" style="background:#9aa9c4"></i>소리의 파면</span>
+ </div>
+</section>
+<div class="grid">
+<section class="panel controls">
+ <h2>🎮 움직임 조작</h2>
+ <div class="modes">
+  <button class="active" id="approach">가까워지기</button>
+  <button id="away">멀어지기</button>
+  <button id="still">정지</button>
+ </div>
+ <div class="actions">
+  <button class="primary" id="play">▶ 시작</button>
+  <button class="secondary" id="reset">↺ 처음으로</button>
+ </div>
+ <div class="control">
+  <div class="control-head"><label>🔊 스피커 이동 방향</label></div>
+  <div class="modes">
+   <button id="sourceToward">관찰자 쪽</button><button id="sourceAway">반대쪽</button><button class="active" id="sourceStill">정지</button>
+  </div>
+ </div>
+ <div class="control">
+  <div class="control-head"><label for="sourceSpeed">스피커 이동 속력</label><span class="value" id="sourceSpeedVal">0 m/s</span></div>
+  <input id="sourceSpeed" type="range" min="0" max="80" value="0" step="1">
+ </div>
+ <div class="control">
+  <div class="control-head"><label for="speed">🧑 관찰자 이동 속력</label><span class="value" id="speedVal">10 m/s</span></div>
+  <input id="speed" type="range" min="0" max="80" value="10" step="1">
+  <div class="hint">슬라이더를 올리면 더 빠르게 접근하거나 멀어져.</div>
+ </div>
+ <div class="control">
+  <div class="control-head"><label for="freq">스피커가 내는 진동수</label><span class="value" id="freqVal">500 Hz</span></div>
+  <input id="freq" type="range" min="200" max="1000" value="500" step="10">
+  <div class="hint">스피커 자체의 진동수야. 움직임에 따라 바뀌는 값은 오른쪽의 관찰 진동수야.</div>
+ </div>
+</section>
+<section class="panel readout">
+ <h2>📊 실시간 측정값</h2>
+ <div class="metrics">
+  <div class="metric"><small>스피커 진동수</small><strong id="sourceRead">500</strong><em>Hz</em></div>
+  <div class="metric"><small>관찰 진동수</small><strong id="observedRead">515</strong><em>Hz</em></div>
+  <div class="metric"><small>음속 (공기 중)</small><strong>340</strong><em>m/s</em></div>
+  <div class="metric"><small>서로 가까워지는 상대 속도</small><strong id="radialRead">10</strong><em>m/s</em></div>
+ </div>
+ <div class="status" id="status">관찰자가 스피커에 접근 중이야. 관찰 진동수가 더 높아져!</div>
+</section>
+</div>
+<section class="panel explain">
+ <b>핵심 원리</b><br>
+ 관찰 진동수는 두 물체 사이의 <b>거리 자체</b>가 아니라, 서로 가까워지거나 멀어지는 <b>방향의 상대 속도</b>에 따라 달라져.
+ 일정한 속도로 접근하면 높은 진동수가 유지되고, 접근 속도를 더 빠르게 하면 관찰 진동수도 더 커져.
+ <div class="hint">스피커와 관찰자를 각각 움직일 수 있어. 두 속도의 방향 성분을 함께 계산하며, 음속은 공기 중 340 m/s로 가정해.</div>
+</section>
+</div>
+<script>
+const canvas=document.getElementById('scene'),ctx=canvas.getContext('2d');
+const $=id=>document.getElementById(id);
+let mode='approach',sourceMode='still',running=false,observerX=690,sourceX=175,waves=[],last=0,elapsed=0;
+const baseY=190, c=340;
+function observed(){
+ let vo=Number($('speed').value),vs=Number($('sourceSpeed').value),f=Number($('freq').value);
+ let observerToward=mode==='approach'?vo:mode==='away'?-vo:0;
+ let sourceToward=sourceMode==='toward'?vs:sourceMode==='away'?-vs:0;
+ return {vo,vs,observerToward,sourceToward,f,result:f*(c+observerToward)/(c-sourceToward)};
+}
+function update(){
+ const d=observed();
+ $('speedVal').textContent=d.vo+' m/s';$('sourceSpeedVal').textContent=d.vs+' m/s';$('freqVal').textContent=d.f+' Hz';
+ $('sourceRead').textContent=d.f;$('observedRead').textContent=Math.round(d.result);
+ $('radialRead').textContent=Math.round(d.observerToward+d.sourceToward);
+ let state=(d.observerToward+d.sourceToward)>0?'가까워지는 중':(d.observerToward+d.sourceToward)<0?'멀어지는 중':'서로의 거리가 일정하거나 정지';
+ $('status').textContent=`${state}. 스피커 진동수는 ${d.f} Hz로 일정하고, 관찰 진동수는 ${d.result.toFixed(1)} Hz야.`;
+}
+function setMode(m){mode=m;['approach','away','still'].forEach(id=>$(id).classList.toggle('active',id===m));if(m==='approach')observerX=690;if(m==='away')observerX=330;if(m==='still')observerX=690;waves=[];update();draw();}
+$('approach').onclick=()=>setMode('approach');$('away').onclick=()=>setMode('away');$('still').onclick=()=>{setMode('still');running=false;$('play').textContent='▶ 시작';};
+function setSourceMode(m){
+ sourceMode=m;
+ ['sourceToward','sourceAway','sourceStill'].forEach(id=>$(id).classList.toggle('active',id===({toward:'sourceToward',away:'sourceAway',still:'sourceStill'}[m])));
+ update();draw();
+}
+$('sourceToward').onclick=()=>setSourceMode('toward');$('sourceAway').onclick=()=>setSourceMode('away');$('sourceStill').onclick=()=>setSourceMode('still');
+$('speed').oninput=()=>update();$('sourceSpeed').oninput=()=>update();$('freq').oninput=()=>update();
+$('play').onclick=()=>{running=!running;$('play').textContent=running?'Ⅱ 일시정지':'▶ 시작';if(running&&mode==='still'&&sourceMode==='still')setMode('approach');};
+$('reset').onclick=()=>{running=false;mode='approach';sourceMode='still';observerX=690;sourceX=175;waves=[];$('speed').value=10;$('sourceSpeed').value=0;$('freq').value=500;$('play').textContent='▶ 시작';['approach','away','still'].forEach(id=>$(id).classList.toggle('active',id==='approach'));['sourceToward','sourceAway','sourceStill'].forEach(id=>$(id).classList.toggle('active',id==='sourceStill'));update();draw();};
+function rounded(x,y,w,h,r,color){ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill();}
+function draw(){
+ ctx.clearRect(0,0,900,360);
+ // background
+ const grad=ctx.createLinearGradient(0,0,900,360);grad.addColorStop(0,'#f6f9ff');grad.addColorStop(1,'#f7f4ff');ctx.fillStyle=grad;ctx.fillRect(0,0,900,360);
+ for(let x=25;x<900;x+=40)for(let y=20;y<360;y+=40){ctx.fillStyle='#e8edf8';ctx.beginPath();ctx.arc(x,y,1.4,0,Math.PI*2);ctx.fill();}
+ // ground
+ ctx.strokeStyle='#dce3f0';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(35,285);ctx.lineTo(865,285);ctx.stroke();
+ // wavefronts
+ waves.forEach(w=>{ctx.beginPath();ctx.arc(w.x,w.y,w.r,0,Math.PI*2);ctx.strokeStyle=`rgba(112,132,170,${Math.max(.04,.34-w.r/650)})`;ctx.lineWidth=2;ctx.stroke();});
+ // speaker cabinet
+ rounded(sourceX-42,baseY-55,84,105,15,'#4778f5');
+ ctx.fillStyle='#315ac2';ctx.beginPath();ctx.arc(sourceX,baseY-3,29,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='#a9c2ff';ctx.beginPath();ctx.arc(sourceX,baseY-3,18,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='#315ac2';ctx.beginPath();ctx.arc(sourceX,baseY-3,8,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='#fff';ctx.font='bold 15px Arial';ctx.textAlign='center';ctx.fillText('S',sourceX,baseY+72);
+ // sound wave arcs toward observer
+ ctx.strokeStyle='#91a4c5';ctx.lineWidth=3;
+ // character shadow
+ ctx.fillStyle='#dfe5f1';ctx.beginPath();ctx.ellipse(observerX,286,30,7,0,0,Math.PI*2);ctx.fill();
+ // legs/body/head
+ ctx.strokeStyle='#e18b3c';ctx.lineWidth=9;ctx.lineCap='round';
+ ctx.beginPath();ctx.moveTo(observerX-7,252);ctx.lineTo(observerX-12,278);ctx.moveTo(observerX+7,252);ctx.lineTo(observerX+13,278);ctx.stroke();
+ rounded(observerX-22,215,44,43,14,'#f29a4a');
+ ctx.fillStyle='#ffd3a6';ctx.beginPath();ctx.arc(observerX,193,22,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='#5a3d32';ctx.beginPath();ctx.arc(observerX-7,190,2.5,0,Math.PI*2);ctx.arc(observerX+7,190,2.5,0,Math.PI*2);ctx.fill();
+ ctx.strokeStyle='#9a5c38';ctx.lineWidth=2;ctx.beginPath();ctx.arc(observerX,197,6,.2,Math.PI-.2);ctx.stroke();
+ // label
+ rounded(sourceX-42,65,84,27,10,'#e5edff');ctx.fillStyle='#315ac2';ctx.font='bold 13px Arial';ctx.fillText('스피커',sourceX,83);
+ rounded(observerX-48,65,96,27,10,'#fff0e2');ctx.fillStyle='#b96c2c';ctx.fillText('관찰자',observerX,83);
+ // direction arrow
+ if(mode!=='still'){
+  const dir=mode==='approach'?-1:1;ctx.strokeStyle=mode==='approach'?'#4778f5':'#e18b3c';ctx.fillStyle=ctx.strokeStyle;ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(observerX,130);ctx.lineTo(observerX+dir*48,130);ctx.stroke();ctx.beginPath();ctx.moveTo(observerX+dir*48,130);ctx.lineTo(observerX+dir*36,122);ctx.lineTo(observerX+dir*36,138);ctx.closePath();ctx.fill();
+ }
+ ctx.fillStyle='#73809a';ctx.font='12px Arial';ctx.textAlign='left';ctx.fillText('소리의 파면은 바깥쪽으로 퍼져 나가',25,330);
+}
+function tick(t){
+ if(!last)last=t;let dt=Math.min((t-last)/1000,.04);last=t;
+ if(running){
+  let vo=Number($('speed').value),vs=Number($('sourceSpeed').value);
+  let odir=mode==='approach'?-1:mode==='away'?1:0;
+  let sdir=sourceMode==='toward'?1:sourceMode==='away'?-1:0;
+  observerX+=odir*vo*dt*.48;sourceX+=sdir*vs*dt*.48;
+  if(sourceX<75){sourceX=75;running=false;$('play').textContent='▶ 시작';}
+  if(sourceX>observerX-95){sourceX=observerX-95;running=false;$('play').textContent='▶ 시작';}
+  if(observerX<sourceX+95){observerX=sourceX+95;running=false;$('play').textContent='▶ 시작';}
+  if(observerX>850){observerX=850;running=false;$('play').textContent='▶ 시작';}
+  elapsed+=dt;if(elapsed>.42){waves.push({x:sourceX,y:baseY-3,r:0});elapsed=0;}
+  waves.forEach(w=>w.r+=c*dt*.22);waves=waves.filter(w=>w.r<900);
+ }
+ draw();requestAnimationFrame(tick);
+}
+update();draw();requestAnimationFrame(tick);
+</script>
+</body></html>
